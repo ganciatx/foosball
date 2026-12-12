@@ -57,6 +57,19 @@ const conference: QueryParam = {
  */
 export const ENDPOINTS: Endpoint[] = [
   {
+    id: "agg-team-profile",
+    family: "Aggregates",
+    source: "aggregate",
+    path: "/api/v1/teams/{team}/profile",
+    summary:
+      "One organized document per team and season: record, SP+/Elo/FPI/SRS, PPA and advanced stats, talent, recruiting, poll history and schedule. Served by this project's aggregation API (server/), which fans out to ~12 CFBD endpoints.",
+    params: [
+      { name: "team", type: "string", required: true, inPath: true, placeholder: "Ohio State", help: "School name; matching is case-insensitive." },
+      { name: "year", type: "number", required: true, placeholder: "2025" },
+    ],
+    sample: { team: "Ohio State", year: "2025" },
+  },
+  {
     id: "info",
     family: "Info",
     path: "/info",

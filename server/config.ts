@@ -4,6 +4,8 @@ export type Config = {
   port: number;
   cacheTtlMs: number;
   rateLimitPerMinute: number;
+  /** Browser origins allowed to call the API (for the static UI). Empty = no CORS headers. */
+  corsOrigins: string[];
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -24,5 +26,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number(env.PORT ?? 8787),
     cacheTtlMs: Number(env.CACHE_TTL_SECONDS ?? 900) * 1000,
     rateLimitPerMinute: Number(env.RATE_LIMIT_PER_MINUTE ?? 60),
+    corsOrigins: (env.CORS_ORIGINS ?? "")
+      .split(",")
+      .map((o) => o.trim())
+      .filter(Boolean),
   };
 }

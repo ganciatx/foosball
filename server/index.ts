@@ -8,6 +8,7 @@ const app = createApp({
   client: createCfbdClient({ apiKey: config.cfbdApiKey, ttlMs: config.cacheTtlMs }),
   apiKeys: config.apiKeys,
   rateLimitPerMinute: config.rateLimitPerMinute,
+  corsOrigins: config.corsOrigins,
 });
 
 serve({ fetch: app.fetch, port: config.port }, (info) => {
