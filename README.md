@@ -20,3 +20,28 @@ Open http://localhost:5173
 - Inspect the tree, expand records, or copy raw JSON
 
 Start with `/info` to confirm the key and remaining quota, then `/ratings/core?year=2026` or `/games?year=2026&week=4&classification=fbs`.
+
+## Aggregation API
+
+A standalone server (`server/`) that calls several CFBD endpoints, organizes the results and returns one JSON document for other systems to consume. The CFBD key stays server-side; consumers authenticate with their own `X-API-Key`.
+
+```bash
+cp .env.example .env     # set CFBD_API_KEY and API_KEYS
+npm run dev:api          # http://localhost:8787
+npm test
+```
+
+| Route | Auth | Description |
+| --- | --- | --- |
+| `GET /health` | none | liveness |
+| `GET /api/v1/teams/:team/profile?year=2025` | `X-API-Key` | team profile: record, SP+/Elo/FPI/SRS, PPA and advanced stats, talent, recruiting, poll history, schedule/results |
+| `GET /api/v1/openapi.json` | `X-API-Key` | OpenAPI 3.1 spec generated from the response schema |
+
+```bash
+curl -H "X-API-Key: $KEY" "http://localhost:8787/api/v1/teams/Ohio%20State/profile?year=2025"
+```
+
+- If one upstream call fails, that section is `null` and `meta.sources.<name>` is `"error"`; the response is still 200.
+- Unknown team: 404 with `suggestions`. Missing/invalid `year`: 400. Bad key: 401. Over limit: 429. CFBD down: 502.
+- Upstream responses are cached in memory for `CACHE_TTL_SECONDS` (default 900) and de-duplicated, to protect the CFBD quota.
+- Response contract lives in `server/types.ts` (zod).
