@@ -34,7 +34,7 @@ export function Sidebar({ selectedId, onSelect }: SidebarProps) {
     <aside className="sidebar">
       <div className="brand">
         <h1>CFBD Explorer</h1>
-        <p>Local proxy. Key stays on the server.</p>
+        <p>Local proxy. Keys stay on the server.</p>
       </div>
       <input
         className="search"

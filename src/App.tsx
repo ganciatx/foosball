@@ -3,13 +3,22 @@ import { ENDPOINTS } from "./catalog";
 import { RequestPanel } from "./components/RequestPanel";
 import { ResponsePanel } from "./components/ResponsePanel";
 import { Sidebar } from "./components/Sidebar";
-import { fetchCfbd, getStoredKey, storeKey } from "./lib/request";
+import {
+  fetchEndpoint,
+  getAggregateKey,
+  getAggregateUrl,
+  getStoredKey,
+  storeAggregateKey,
+  storeAggregateUrl,
+  storeKey,
+} from "./lib/request";
 import type { Endpoint, RequestResult } from "./types";
 
-const DEFAULT_ENDPOINT = ENDPOINTS[0];
-if (!DEFAULT_ENDPOINT) {
+const firstCfbdEndpoint = ENDPOINTS.find((endpoint) => endpoint.source !== "aggregate");
+if (!firstCfbdEndpoint) {
   throw new Error("Endpoint catalog is empty");
 }
+const DEFAULT_ENDPOINT: Endpoint = firstCfbdEndpoint;
 
 export function App() {
   const [endpoint, setEndpoint] = useState<Endpoint>(DEFAULT_ENDPOINT);
@@ -18,6 +27,9 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiKey, setApiKey] = useState(getStoredKey);
+  const [aggUrl, setAggUrl] = useState(getAggregateUrl);
+  const [aggKey, setAggKey] = useState(getAggregateKey);
+  const isAggregate = endpoint.source === "aggregate";
 
   const requiredMissing = useMemo(
     () => endpoint.params.filter((param) => param.required && !(values[param.name] ?? "").trim()),
@@ -40,10 +52,10 @@ export function App() {
     setLoading(true);
     setError(null);
     try {
-      const next = await fetchCfbd(endpoint.path, values);
+      const next = await fetchEndpoint(endpoint, values);
       setResult(next);
       if (next.status >= 400) {
-        setError(`CFBD returned HTTP ${next.status}`);
+        setError(`${isAggregate ? "Aggregation API" : "CFBD"} returned HTTP ${next.status}`);
       }
     } catch (caught) {
       setResult(null);
@@ -51,7 +63,7 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  }, [endpoint.path, requiredMissing, values]);
+  }, [endpoint, isAggregate, requiredMissing, values]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -68,7 +80,7 @@ export function App() {
     <div className="shell">
       <Sidebar selectedId={endpoint.id} onSelect={selectEndpoint} />
       <main>
-        {import.meta.env.PROD && (
+        {import.meta.env.PROD && !isAggregate && (
           <label className="key-bar">
             CFBD API key (stored only in this browser)
             <input
@@ -81,6 +93,34 @@ export function App() {
               }}
             />
           </label>
+        )}
+        {import.meta.env.PROD && isAggregate && (
+          <>
+            <label className="key-bar">
+              Aggregation API URL (stored only in this browser)
+              <input
+                type="url"
+                value={aggUrl}
+                placeholder="https://api.example.com"
+                onChange={(event) => {
+                  setAggUrl(event.target.value);
+                  storeAggregateUrl(event.target.value);
+                }}
+              />
+            </label>
+            <label className="key-bar">
+              Aggregation API key (X-API-Key)
+              <input
+                type="password"
+                value={aggKey}
+                placeholder="Paste your consumer key"
+                onChange={(event) => {
+                  setAggKey(event.target.value);
+                  storeAggregateKey(event.target.value);
+                }}
+              />
+            </label>
+          </>
         )}
         <RequestPanel
           endpoint={endpoint}

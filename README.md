@@ -18,6 +18,7 @@ Open http://localhost:5173
 - Edit query params, or use **Load sample**
 - **Send** or Cmd/Ctrl+Enter
 - Inspect the tree, expand records, or copy raw JSON
+- **Aggregates → `/api/v1/teams/{team}/profile`** runs the aggregation API below from the same UI (see "Using it from the UI")
 
 Start with `/info` to confirm the key and remaining quota, then `/ratings/core?year=2026` or `/games?year=2026&week=4&classification=fbs`.
 
@@ -30,6 +31,13 @@ cp .env.example .env     # set CFBD_API_KEY and API_KEYS
 npm run dev:api          # http://localhost:8787
 npm test
 ```
+
+### Using it from the UI
+
+- **Local dev:** `npm run dev` is all you need. The dev server hosts the API in-process at `/profile-api/*` and attaches the consumer key itself (the first entry of `API_KEYS`, or a throwaway key if unset), so the browser never sees a key. Pick **Aggregates** in the sidebar, enter a team and year, and press Send. Tree view, raw JSON, copy and CSV/JSON export all work as for any other endpoint.
+- **Deployed (GitHub Pages):** the static site cannot host the API. Run `npm run start:api` somewhere reachable, set `CORS_ORIGINS` to the UI's origin (e.g. `https://<user>.github.io`), then paste the API URL and a consumer key into the fields shown for Aggregates. Both are stored only in that browser.
+
+### Routes
 
 | Route | Auth | Description |
 | --- | --- | --- |

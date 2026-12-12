@@ -1,5 +1,9 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { randomUUID } from "node:crypto";
+import { getRequestListener } from "@hono/node-server";
+import { createApp } from "./server/app.ts";
+import { createCfbdClient } from "./server/cfbd.ts";
 
 const CFBD_ORIGIN = "https://api.collegefootballdata.com";
 
@@ -71,11 +75,60 @@ function cfbdProxy(apiKey: string | undefined): Plugin {
   };
 }
 
+const PROFILE_MOUNT = "/profile-api";
+
+/**
+ * Hosts the aggregation API (server/) inside the dev server at /profile-api/*,
+ * so `npm run dev` is the only process needed. The consumer key is attached
+ * here, server-side, so the browser never handles it.
+ */
+function aggregateApi(env: Record<string, string>): Plugin {
+  let handler: ReturnType<typeof getRequestListener> | undefined;
+  let devKey = "";
+
+  function init() {
+    const cfbdKey = env.CFBD_API_KEY?.trim();
+    if (!cfbdKey) throw new Error("CFBD_API_KEY is missing. Copy .env.example to .env.");
+    const keys = (env.API_KEYS ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+    devKey = keys[0] ?? `dev-${randomUUID()}`;
+    const app = createApp({
+      client: createCfbdClient({ apiKey: cfbdKey, ttlMs: Number(env.CACHE_TTL_SECONDS ?? 900) * 1000 }),
+      apiKeys: keys.length ? keys : [devKey],
+      rateLimitPerMinute: Number(env.RATE_LIMIT_PER_MINUTE ?? 60),
+    });
+    return getRequestListener(app.fetch);
+  }
+
+  return {
+    name: "aggregate-api",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const url = req.url ?? "";
+        if (url !== PROFILE_MOUNT && !url.startsWith(`${PROFILE_MOUNT}/`) && !url.startsWith(`${PROFILE_MOUNT}?`)) {
+          next();
+          return;
+        }
+        try {
+          handler ??= init();
+        } catch (error) {
+          res.statusCode = 500;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+          return;
+        }
+        req.url = url.slice(PROFILE_MOUNT.length) || "/";
+        req.headers["x-api-key"] = devKey;
+        await handler(req, res);
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   return {
     base: "./",
-    plugins: [react(), cfbdProxy(env.CFBD_API_KEY)],
+    plugins: [react(), cfbdProxy(env.CFBD_API_KEY), aggregateApi(env)],
     server: {
       // Bind the name browsers resolve first. 127.0.0.1 leaves ::1 closed,
       // so http://localhost:5173 is refused before any IPv4 fallback.

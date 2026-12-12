@@ -30,7 +30,8 @@ export function ResponsePanel({ result, error, loading }: ResponsePanelProps) {
     if (!result) {
       return;
     }
-    const name = `cfbd${result.url.split("?")[0]?.replace(/^https?:\/\/[^/]+/, "").replace(/^\/cfbd/, "").replace(/\//g, "-") ?? ""}`;
+    const path = result.url.split("?")[0]?.replace(/^https?:\/\/[^/]+/, "").replace(/^\/(cfbd|profile-api)/, "") ?? "";
+    const name = `cfbd${decodeURIComponent(path).replace(/[\s/]+/g, "-")}`;
     if (format === "json") {
       downloadText(`${name}.json`, formatRaw(result.body, result.rawText), "application/json");
     } else if (format === "raw-csv") {

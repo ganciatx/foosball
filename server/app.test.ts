@@ -28,7 +28,7 @@ const fixtures: Record<string, unknown> = {
   "/rankings": [{ week: 3, seasonType: "regular", polls: [{ poll: "AP Top 25", ranks: [{ rank: 1, school: "Ohio State" }] }] }],
 };
 
-function makeApp(opts: { failPath?: string } = {}) {
+function makeApp(opts: { failPath?: string; corsOrigins?: string[] } = {}) {
   const calls: string[] = [];
   const fetchImpl = (async (input: string | URL | Request) => {
     const url = new URL(String(input));
@@ -37,7 +37,7 @@ function makeApp(opts: { failPath?: string } = {}) {
     return Response.json(fixtures[url.pathname] ?? []);
   }) as typeof fetch;
   const client = createCfbdClient({ apiKey: "cfbd", ttlMs: 60_000, fetchImpl, retries: 0 });
-  return { app: createApp({ client, apiKeys: ["good"] }), calls };
+  return { app: createApp({ client, apiKeys: ["good"], corsOrigins: opts.corsOrigins }), calls };
 }
 const json = async (r: Response) => (await r.json()) as any;
 const auth = { headers: { "x-api-key": "good" } };
@@ -96,6 +96,26 @@ describe("GET /api/v1/teams/:team/profile", () => {
     const body = await json(await app.request("/api/v1/teams/Ohio%20State/profile?year=2025", auth));
     expect(calls.length).toBe(before);
     expect(body.meta.cached).toBe(true);
+  });
+});
+
+describe("CORS", () => {
+  const url = "/api/v1/teams/Ohio%20State/profile?year=2025";
+  it("answers preflight without a key for allowed origins", async () => {
+    const { app } = makeApp({ corsOrigins: ["https://ui.example.com"] });
+    const res = await app.request(url, {
+      method: "OPTIONS",
+      headers: { origin: "https://ui.example.com", "access-control-request-method": "GET", "access-control-request-headers": "x-api-key" },
+    });
+    expect(res.status).toBeLessThan(300);
+    expect(res.headers.get("access-control-allow-origin")).toBe("https://ui.example.com");
+    expect(res.headers.get("access-control-allow-headers")?.toLowerCase()).toContain("x-api-key");
+  });
+  it("adds no CORS headers when not configured, and still requires a key", async () => {
+    const { app } = makeApp();
+    const res = await app.request(url, { headers: { origin: "https://evil.example.com" } });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
   });
 });
 

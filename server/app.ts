@@ -1,5 +1,6 @@
 import { timingSafeEqual, createHash } from "node:crypto";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { z } from "zod";
 import type { CfbdClient } from "./cfbd.ts";
 import { UpstreamError } from "./cfbd.ts";
@@ -10,6 +11,7 @@ export type AppOptions = {
   client: CfbdClient;
   apiKeys: string[];
   rateLimitPerMinute?: number;
+  corsOrigins?: string[];
 };
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
@@ -33,7 +35,16 @@ export function createApp(opts: AppOptions) {
 
   app.get("/health", (c) => c.json({ status: "ok" }));
 
+  // Registered before auth so browser preflights (which carry no key) succeed.
+  if (opts.corsOrigins?.length) {
+    app.use(
+      "/api/*",
+      cors({ origin: opts.corsOrigins, allowHeaders: ["X-API-Key"], allowMethods: ["GET", "OPTIONS"], maxAge: 600 }),
+    );
+  }
+
   app.use("/api/*", async (c, next) => {
+    if (c.req.method === "OPTIONS") return next();
     const key = c.req.header("x-api-key");
     if (!keyIsValid(key, validKeys)) {
       return c.json({ error: "unauthorized", message: "Missing or invalid X-API-Key" }, 401);
